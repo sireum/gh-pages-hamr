@@ -53,7 +53,7 @@ The previous three chapters produced a workspace. This one builds it and runs it
 Everything here applies to all three variants — the shape of the generated workspace does not depend on which modeling features you used. What changes is the node list.
 The complete source for all three variants is on the ROS 2 Example Models page.
 A system with micro-ROS nodes has an inherent awkwardness worth naming up front: it is two builds, not one. The rclcpp packages build from the generated workspace; the micro-ROS packages build inside a separate firmware workspace that is shared across projects and set up once. Most of what follows is a consequence of that split.">
-  <meta itemprop="wordCount" content="2003">
+  <meta itemprop="wordCount" content="2229">
   <meta itemprop="image" content="https://hamr.sireum.org/">
 
   <meta name="twitter:card" content="summary_large_image">
@@ -245,6 +245,7 @@ A system with micro-ROS nodes has an inherent awkwardness worth naming up front:
         <li><a href="#if-the-model-does-not-contain-everything">If the model does not contain everything</a></li>
       </ul>
     </li>
+    <li><a href="#python-nodes">Python Nodes</a></li>
     <li><a href="#cleaning-up">Cleaning Up</a></li>
     <li><a href="#current-limitations">Current Limitations</a></li>
     <li><a href="#where-to-go-next">Where To Go Next</a></li>
@@ -275,6 +276,7 @@ readme.md                            prerequisites and manual equivalents
 src/
   &lt;pkg&gt;_interfaces/                  generated .msg files
   &lt;pkg&gt;/                             rclcpp nodes -- base_code + user_code
+                                     (&lt;model&gt;_py_pkg/, rclpy nodes, with Python nodes)
   &lt;pkg&gt;_bringup/                     launch files
 microros_apps/
   colcon.meta                        firmware build configuration
@@ -293,8 +295,9 @@ against a different middleware. Keeping them out of <code>src/</code> is what ma
 anything you add to them survives. The same is true of the marked blocks inside
 <code>colcon.meta</code> and the launch files.</p>
 <h3 id="prerequisites">Prerequisites</h3>
-<p>A ROS 2 installation, and — if the model has any micro-ROS nodes — a <strong>micro-ROS
-firmware workspace</strong>.</p>
+<p>A ROS 2 installation — Jazzy for Python nodes, which also need Cyclone DDS
+when lax (see <a href="#python-nodes">Python nodes</a>) — and, if the model has any
+micro-ROS nodes, a <strong>micro-ROS firmware workspace</strong>.</p>
 <p>That workspace holds the micro-ROS client stack (<code>rclc</code>, <code>rmw_microxrcedds</code>,
 <code>micro_ros_setup</code>) and the micro-XRCE-DDS agent. It takes a while to build, and
 it is <strong>built once and shared across every micro-ROS project you have</strong>. Set
@@ -497,6 +500,29 @@ to talk to.</p>
 <p>Once turtlesim is modeled, as it is from <a href="../ros2-topic-naming/">chapter
 2</a> onward, none of this is needed: the launch file starts
 it and the bringup package declares the dependency.</p>
+<h3 id="python-nodes">Python Nodes</h3>
+<p>A model generated with <code>--ros2-nodes-language Python</code> builds and runs the same
+way: <code>make build</code> runs <code>colcon build</code>, which installs the <code>ament_python</code> node
+package, and the launch files and <code>make</code> targets name its executables. Two
+things differ.</p>
+<p><strong><code>colcon test</code> lints the package.</strong> Its <code>test/</code> directory holds the ament
+linters&rsquo; tests, flake8 and pep257, and the generated code passes them. Run them
+after changing user code:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">colcon <span class="nb">test</span> --packages-select &lt;model&gt;_py_pkg
+</span></span><span class="line"><span class="cl">colcon test-result --verbose
+</span></span></code></pre></div><p><strong>Lax Python nodes run on Cyclone DDS.</strong> On Jazzy&rsquo;s default Fast DDS, the
+multi-threaded executor lax Python nodes run on busy-loops while a message waits
+to be taken, and a busy node drops most of its inputs
+(<a href="https://github.com/ros2/rmw_fastrtps/issues/929">ros2/rmw_fastrtps#929</a>; the
+fix&rsquo;s Jazzy backport is pending). The Makefile of a workspace with lax Python
+nodes therefore sets</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-make" data-lang="make"><span class="line"><span class="cl"><span class="k">export </span><span class="nv">RMW_IMPLEMENTATION</span> <span class="o">?=</span> rmw_cyclonedds_cpp
+</span></span></code></pre></div><p>so every node it starts uses Cyclone DDS (install
+<code>ros-jazzy-rmw-cyclonedds-cpp</code>), the micro-ROS nodes excepted: they keep
+<code>rmw_microxrcedds</code>, set on their own command lines. An <code>RMW_IMPLEMENTATION</code> in
+your environment or on the <code>make</code> command line takes precedence, and a node
+started by hand needs the same export. Strict Python nodes, and C++ nodes, keep
+the default middleware.</p>
 <h3 id="cleaning-up">Cleaning Up</h3>
 <div class="highlight"><pre tabindex="0" class="chroma"><code class="language-bash" data-lang="bash"><span class="line"><span class="cl">make stop     <span class="c1"># kill running nodes and the agent</span>
 </span></span><span class="line"><span class="cl">make clean    <span class="c1"># remove build artifacts here AND the copied packages in MICROROS_WS</span>
@@ -505,6 +531,8 @@ packages in there, and leaving stale copies of a renamed or deleted package
 behind is a reliable way to get a confusing build later.</p>
 <h3 id="current-limitations">Current Limitations</h3>
 <ul>
+<li><strong>Lax Python nodes need Cyclone DDS on Jazzy</strong> until the Fast DDS fix is
+released; see <a href="#python-nodes">Python nodes</a>.</li>
 <li><strong>The one-time firmware setup is manual.</strong> Generation emits the instructions
 into <code>readme.md</code> but does not run them.</li>
 <li><strong><code>make run</code> assumes <code>gnome-terminal</code>.</strong> On another desktop environment, edit

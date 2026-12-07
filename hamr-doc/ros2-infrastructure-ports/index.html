@@ -49,7 +49,7 @@ Some ports are not like that. The ROS platform already provides certain communic
   <meta itemprop="description" content="Chapter 3 of 4 in HAMR ROS 2 Development.
 Every port in the previous two chapters is one the model declares and code generation realizes: generation creates the publisher or the subscription, and your application code drives it through a generated put_/get_ API.
 Some ports are not like that. The ROS platform already provides certain communication paths — every node has a /rosout log publisher, wired to the rcl logging infrastructure rather than to anything you write. A port that names one of these does not declare a new thing. It refers to one that is already there.">
-  <meta itemprop="wordCount" content="1741">
+  <meta itemprop="wordCount" content="1754">
   <meta itemprop="image" content="https://hamr.sireum.org/">
 
   <meta name="twitter:card" content="summary_large_image">
@@ -266,9 +266,9 @@ collect the log records the encoder produces.</p>
 <p>The encoder is a micro-ROS node, and this is where it gets interesting — because
 the answer differs by node kind, and the difference is invisible in the model
 until you go looking for it.</p>
-<p>An <strong>rclcpp</strong> node publishes its log records to <code>/rosout</code> automatically. You get
-that for free; <code>pilot</code> has done it since chapter 1 without anyone modeling
-anything.</p>
+<p>An <strong>rclcpp</strong> node publishes its log records to <code>/rosout</code> automatically, and so
+does an rclpy node when the nodes are generated in Python. You get that for
+free; <code>pilot</code> has done it since chapter 1 without anyone modeling anything.</p>
 <p>A <strong>micro-ROS</strong> node does not. Its logging is console-only unless <code>rcl</code> logging
 is explicitly configured, and on an MCU &ldquo;console&rdquo; may mean a serial line nobody
 is reading. The encoder&rsquo;s <code>LOG_INFO</code> calls have been going nowhere useful this

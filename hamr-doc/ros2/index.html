@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <meta name="author" content="">
 <meta name="description" content="Code-level development for ROS 2, covering what HAMR generates from a SysMLv2 model, how generated nodes bind to topics that already exist, and how to build and run the result.
-HAMR targets ROS 2 through two backends, chosen per thread by the Ros_Node_Kind property: rclcpp nodes for C&#43;&#43; components running on a host, and micro-ROS nodes for C components running on a microcontroller and reaching the DDS bus through a micro-XRCE-DDS agent. A single model may contain both, and the running example does.
+HAMR targets ROS 2 through two backends, chosen per thread by the Ros_Node_Kind property: ROS 2 nodes for components running on a host, and micro-ROS nodes for C components running on a microcontroller and reaching the DDS bus through a micro-XRCE-DDS agent. A single model may contain both, and the running example does. The host nodes are generated as C&#43;&#43; (rclcpp, the default) or, with --ros2-nodes-language Python, as Python (rclpy); the chapters use C&#43;&#43;, and Python Nodes in chapter 1 describes what changes.
 " />
 <meta name="keywords" content="" />
 <meta name="robots" content="noodp" />
@@ -46,15 +46,15 @@ HAMR targets ROS 2 through two backends, chosen per thread by the Ros_Node_Kind 
 
   <meta itemprop="name" content="HAMR ROS 2 Development">
   <meta itemprop="description" content="Code-level development for ROS 2, covering what HAMR generates from a SysMLv2 model, how generated nodes bind to topics that already exist, and how to build and run the result.
-HAMR targets ROS 2 through two backends, chosen per thread by the Ros_Node_Kind property: rclcpp nodes for C&#43;&#43; components running on a host, and micro-ROS nodes for C components running on a microcontroller and reaching the DDS bus through a micro-XRCE-DDS agent. A single model may contain both, and the running example does.">
-  <meta itemprop="wordCount" content="461">
+HAMR targets ROS 2 through two backends, chosen per thread by the Ros_Node_Kind property: ROS 2 nodes for components running on a host, and micro-ROS nodes for C components running on a microcontroller and reaching the DDS bus through a micro-XRCE-DDS agent. A single model may contain both, and the running example does. The host nodes are generated as C&#43;&#43; (rclcpp, the default) or, with --ros2-nodes-language Python, as Python (rclpy); the chapters use C&#43;&#43;, and Python Nodes in chapter 1 describes what changes.">
+  <meta itemprop="wordCount" content="491">
   <meta itemprop="image" content="https://hamr.sireum.org/">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://hamr.sireum.org/">
   <meta name="twitter:title" content="HAMR ROS 2 Development">
   <meta name="twitter:description" content="Code-level development for ROS 2, covering what HAMR generates from a SysMLv2 model, how generated nodes bind to topics that already exist, and how to build and run the result.
-HAMR targets ROS 2 through two backends, chosen per thread by the Ros_Node_Kind property: rclcpp nodes for C&#43;&#43; components running on a host, and micro-ROS nodes for C components running on a microcontroller and reaching the DDS bus through a micro-XRCE-DDS agent. A single model may contain both, and the running example does.">
+HAMR targets ROS 2 through two backends, chosen per thread by the Ros_Node_Kind property: ROS 2 nodes for components running on a host, and micro-ROS nodes for C components running on a microcontroller and reaching the DDS bus through a micro-XRCE-DDS agent. A single model may contain both, and the running example does. The host nodes are generated as C&#43;&#43; (rclcpp, the default) or, with --ros2-nodes-language Python, as Python (rclpy); the chapters use C&#43;&#43;, and Python Nodes in chapter 1 describes what changes.">
 
 
 
@@ -236,10 +236,14 @@ HAMR targets ROS 2 through two backends, chosen per thread by the Ros_Node_Kind 
 generates from a SysMLv2 model, how generated nodes bind to topics that already
 exist, and how to build and run the result.</p>
 <p>HAMR targets ROS 2 through two backends, chosen per thread by the
-<code>Ros_Node_Kind</code> property: <strong>rclcpp</strong> nodes for C++ components running on a host,
+<code>Ros_Node_Kind</code> property: <strong>ROS 2</strong> nodes for components running on a host,
 and <strong>micro-ROS</strong> nodes for C components running on a microcontroller and
 reaching the DDS bus through a micro-XRCE-DDS agent. A single model may contain
-both, and the running example does.</p>
+both, and the running example does. The host nodes are generated as C++
+(<strong>rclcpp</strong>, the default) or, with <code>--ros2-nodes-language Python</code>, as Python
+(<strong>rclpy</strong>); the chapters use C++, and <a href="../ros2-component-development/#python-nodes">Python
+Nodes</a> in chapter 1 describes what
+changes.</p>
 <h3 id="before-you-start">Before You Start</h3>
 <p>These chapters assume you have read <a href="../sysmlv2/"><em>Model-Level Development with
 SysMLv2</em></a> and are comfortable with AADL threads, ports, and

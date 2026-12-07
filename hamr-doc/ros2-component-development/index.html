@@ -47,7 +47,7 @@ This chapter describes what HAMR generates when you target ROS 2, and what you w
   <meta itemprop="name" content="HAMR ROS 2 Component Development">
   <meta itemprop="description" content="Chapter 1 of 4 in HAMR ROS 2 Development.
 This chapter describes what HAMR generates when you target ROS 2, and what you write afterwards. The running example is Turtle Control: a micro-ROS node on a microcontroller reads a wheel encoder, an rclcpp node closes a control loop, and stock turtlesim is the plant. Turtlesim was chosen because it ships with ros-&lt;distro&gt;-desktop, needs no hardware, and moves visibly when the system works.">
-  <meta itemprop="wordCount" content="3081">
+  <meta itemprop="wordCount" content="4040">
   <meta itemprop="image" content="https://hamr.sireum.org/">
 
   <meta name="twitter:card" content="summary_large_image">
@@ -243,6 +243,13 @@ This chapter describes what HAMR generates when you target ROS 2, and what you w
     </li>
     <li><a href="#micro-ros-nodes-are-always-strict">Micro-ROS Nodes Are Always Strict</a></li>
     <li><a href="#what-you-do-after-code-generation">What You Do After Code Generation</a></li>
+    <li><a href="#python-nodes">Python Nodes</a>
+      <ul>
+        <li><a href="#the-user-class">The user class</a></li>
+        <li><a href="#dispatch-in-a-python-node">Dispatch in a Python node</a></li>
+        <li><a href="#build-additions-and-linting">Build additions and linting</a></li>
+      </ul>
+    </li>
     <li><a href="#current-limitations">Current Limitations</a></li>
     <li><a href="#next">Next</a></li>
   </ul>
@@ -721,6 +728,145 @@ cleanly and simply never exchanges those messages. This is the central weakness
 of leaving a peer off-model, and it is what the naming variant removes — there,
 both edges are modeled connections subject to generation-time checking.</p></div>
 
+<h3 id="python-nodes">Python Nodes</h3>
+<p>The ROS 2 nodes can be generated in Python instead of C++: pass
+<code>--ros2-nodes-language Python</code> to code generation (the default is <code>Cpp</code>). The
+choice is made per model and covers every thread realized as a ROS 2 node
+(<code>Ros_Node_Kind = ros2</code>). micro-ROS nodes stay C, and platform-provided
+components stay the stock executables, so a Python model can still mix all
+three. Python nodes use <strong>rclpy</strong> and target ROS 2 <strong>Jazzy</strong> (Python 3.12).</p>
+<p>Everything above that comes from the model holds unchanged: the datatypes and
+their <code>.msg</code> files, the entry points each dispatch protocol gets, the
+<code>Queue_Size</code> rule, the topics. What changes is the node package:</p>
+<pre tabindex="0"><code>src/
+  turtle_control_structure_py_pkg/              &lt;- the rclpy nodes (ament_python)
+    turtle_control_structure_py_pkg/
+      base_code/                                &lt;- regenerated every time; do not edit
+      user_code/&lt;node&gt;_src.py                   &lt;- generated once, then yours
+    package.xml  setup.py  setup.cfg  test/
+  turtle_control_structure_cpp_pkg_interfaces/  &lt;- .msg definitions, as before
+  turtle_control_structure_cpp_pkg_bringup/     &lt;- launch files, as before
+</code></pre><p>The interfaces and bringup packages keep their names whatever the node
+language, so switching languages does not rename a model&rsquo;s messages or its
+launch package. In <code>user_code/</code>, only the nodes&rsquo; <code>&lt;node&gt;_src.py</code> files are
+yours: the package&rsquo;s <code>__init__.py</code> files are regenerated with the rest.</p>
+<h4 id="the-user-class">The user class</h4>
+<p>Each node&rsquo;s user file, <code>user_code/&lt;node&gt;_src.py</code>, defines a subclass of the
+generated base class, with the entry points as methods. For the pilot:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="k">class</span> <span class="nc">proc_pilot</span><span class="p">(</span><span class="n">proc_pilot_base</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">initialize</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">get_logger</span><span class="p">()</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s1">&#39;Initialize Entry Point invoked&#39;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">        <span class="c1"># Initialize the node&#39;s incoming data port values here</span>
+</span></span><span class="line"><span class="cl">        <span class="n">pose</span> <span class="o">=</span> <span class="n">Pose</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">init_pose</span><span class="p">(</span><span class="n">pose</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">handle_speed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">msg</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="c1"># Example receiving messages on data ports</span>
+</span></span><span class="line"><span class="cl">        <span class="n">pose</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_pose</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">        <span class="o">...</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">    <span class="k">def</span> <span class="nf">handle_overspeed</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">        <span class="bp">self</span><span class="o">.</span><span class="n">get_logger</span><span class="p">()</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s1">&#39;Received overspeed&#39;</span><span class="p">)</span>
+</span></span></code></pre></div><p>A periodic thread gets <code>timeTriggered(self)</code> instead of the handlers. The port
+accessors are methods of the node:</p>
+<table>
+  <thead>
+      <tr>
+          <th>Call</th>
+          <th>Available for</th>
+          <th>Meaning</th>
+      </tr>
+  </thead>
+  <tbody>
+      <tr>
+          <td><code>self.get_&lt;port&gt;()</code></td>
+          <td>in data ports</td>
+          <td>the most recent value, or <code>None</code> before the first</td>
+      </tr>
+      <tr>
+          <td><code>self.get_&lt;port&gt;()</code></td>
+          <td>in event and event data ports on a periodic thread</td>
+          <td>what arrived for this dispatch, or <code>None</code> if nothing did</td>
+      </tr>
+      <tr>
+          <td><code>self.init_&lt;port&gt;(msg)</code></td>
+          <td>in data ports</td>
+          <td>a value for <code>get_&lt;port&gt;()</code> before the first arrival, set in <code>initialize</code></td>
+      </tr>
+      <tr>
+          <td><code>self.put_&lt;port&gt;(msg)</code></td>
+          <td>out data and event data ports</td>
+          <td>send a value</td>
+      </tr>
+      <tr>
+          <td><code>self.put_&lt;port&gt;()</code></td>
+          <td>out event ports</td>
+          <td>raise the event</td>
+      </tr>
+  </tbody>
+</table>
+<p>There is no <code>has_&lt;port&gt;()</code>: on a periodic thread, <code>get_&lt;port&gt;()</code> returning
+<code>None</code> is how an event&rsquo;s absence shows, for event ports and event data ports
+alike.</p>
+<p>Messages are the rclpy message classes, built and filled as attributes —
+<code>speed = WheelSpeed()</code>, then <code>speed.rpm.data = 42.0</code>, with the same <code>.data</code> as
+in C++. Logging goes through the node&rsquo;s own logger,
+<code>self.get_logger().info(...)</code>. The generated <code>message_to_string</code> renders a
+message as YAML, as <code>ros2 topic echo</code> prints it, so an enum shows as its number;
+<code>enumToString</code> in <code>base_code/enum_converter.py</code> gives the literal&rsquo;s name.</p>
+<h4 id="dispatch-in-a-python-node">Dispatch in a Python node</h4>
+<p><code>--strict-aadl-mode</code> means the same for Python nodes as for rclcpp ones, and the
+generated base class realizes it as follows.</p>
+<p><strong>Lax</strong> nodes run on rclpy&rsquo;s multi-threaded executor with a reentrant callback
+group, so a node&rsquo;s entry points can run while another one is still running, as
+on rclcpp: a sporadic node&rsquo;s handlers, and a periodic node&rsquo;s <code>timeTriggered</code>
+when a tick comes before the previous dispatch has returned. (A periodic node
+with event or event data inputs is the exception: it skips such a tick, so the
+events a dispatch took stay as they were until it ends.) Guard state that your
+entry points share accordingly.
+<code>put_&lt;port&gt;</code> publishes at once. <code>get_&lt;port&gt;</code> returns the stored message itself,
+not a copy, as the rclcpp lax <code>get_</code> returns its <code>SharedPtr</code>: read it, but do
+not modify it.</p>
+<p><strong>Strict</strong> nodes run every dispatch on one dispatch thread per node, and the
+subscriptions only queue arrivals for it, so dispatches never overlap. Inputs
+are frozen for the dispatch, <code>put_&lt;port&gt;</code> stages its value, and the staged
+values are published when the entry point returns. Values are copied on
+<code>put_</code>, on <code>get_</code> and when the inputs are frozen, so neither your code nor the
+infrastructure can change a message the other holds. An exception raised by an
+entry point is caught and logged with its traceback, what the dispatch had put
+is discarded, and the node goes on to the next dispatch. On shutdown a running
+dispatch gets five seconds to finish; that bounds Python code only, and a
+publish blocked inside the middleware can hold the node longer.</p>
+<p>In both modes a periodic thread&rsquo;s timer runs on a steady clock with the period
+as an integer number of nanoseconds, as <code>create_wall_timer</code> does in C++, so a
+period such as 1001 ms is exact.</p>
+<div class="notice warning" >
+<p class="first notice-title"><span class="icon-notice baseline"><svg><use href="#warning-notice"></use></svg></span>Warning</p><p>On Jazzy&rsquo;s default middleware, Fast DDS, the multi-threaded executor that lax
+Python nodes run on busy-loops while a message waits to be taken
+(<a href="https://github.com/ros2/rmw_fastrtps/issues/929">ros2/rmw_fastrtps#929</a>; the
+fix&rsquo;s Jazzy backport is pending), and a busy node drops most of its inputs. The
+generated Makefile of a workspace with lax Python nodes therefore runs it on
+Cyclone DDS, which needs <code>ros-jazzy-rmw-cyclonedds-cpp</code>; see <a href="../ros2-build-and-run/#python-nodes"><em>Building and
+Running ROS 2 Systems</em></a>. Strict Python nodes
+do not show the problem.</p></div>
+
+<h4 id="build-additions-and-linting">Build additions and linting</h4>
+<p>A Python node package declares what it needs beyond the generated code in two
+preserved blocks: <code>package.xml</code> takes <code>&lt;depend&gt;</code> and <code>&lt;exec_depend&gt;</code> entries, as
+for C++, and <code>setup.py</code> takes three lists that the generated <code>setup()</code> call
+appends to its own: <code>extra_data_files</code>, <code>extra_install_requires</code> and
+<code>extra_console_scripts</code>.</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-python" data-lang="python"><span class="line"><span class="cl"><span class="c1"># Additions within these tags will be preserved when re-running Codegen</span>
+</span></span><span class="line"><span class="cl"><span class="n">extra_data_files</span> <span class="o">=</span> <span class="p">[(</span><span class="s1">&#39;share/&#39;</span> <span class="o">+</span> <span class="n">package_name</span> <span class="o">+</span> <span class="s1">&#39;/config&#39;</span><span class="p">,</span> <span class="p">[</span><span class="s1">&#39;config/params.yaml&#39;</span><span class="p">])]</span>
+</span></span><span class="line"><span class="cl"><span class="n">extra_install_requires</span> <span class="o">=</span> <span class="p">[]</span>
+</span></span><span class="line"><span class="cl"><span class="n">extra_console_scripts</span> <span class="o">=</span> <span class="p">[</span><span class="s1">&#39;my_tool = &#39;</span> <span class="o">+</span> <span class="n">package_name</span> <span class="o">+</span> <span class="s1">&#39;.user_code.my_tool:main&#39;</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="c1"># Additions within these tags will be preserved when re-running Codegen</span>
+</span></span></code></pre></div><p>The package&rsquo;s <code>test/</code> directory holds the ament linters&rsquo; tests, flake8 and
+pep257 (the copyright test is skipped). The generated code passes them, and
+<code>colcon test</code> keeps your code to the same standard; see <a href="../ros2-build-and-run/#python-nodes"><em>Building and Running
+ROS 2 Systems</em></a>.</p>
 <h3 id="current-limitations">Current Limitations</h3>
 <ul>
 <li><strong><code>Queue_Size &gt; 1</code> is not supported</strong> on either backend. Only the AADL default
@@ -729,8 +875,11 @@ of 1 is realized, and declaring more is rejected at generation time.</li>
 no property-based test generation, and no run-time monitoring for ROS 2
 targets. Contracts in the model are still meaningful for analysis, but nothing
 is generated from them here.</li>
-<li><strong>Python node generation is not implemented.</strong> <code>--ros2-nodes-language Cpp</code> is
-the supported setting; requesting Python reports an error.</li>
+<li><strong>One node language per model.</strong> <code>--ros2-nodes-language</code> applies to every
+ROS 2 node of a model; mixing C++ and Python nodes in one model is not
+supported.</li>
+<li><strong>Python nodes target Jazzy</strong>, and lax ones need Cyclone DDS there until the
+Fast DDS fix is released. See <a href="#python-nodes">Python Nodes</a>.</li>
 <li><strong>Platform-provided types get no example builder.</strong> Code generation does not
 know a native ROS type&rsquo;s layout, so application code must construct values of
 it with native calls. See <a href="#platform-provided-types">Platform-provided
