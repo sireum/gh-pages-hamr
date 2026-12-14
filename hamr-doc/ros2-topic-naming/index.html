@@ -49,7 +49,7 @@ This chapter takes the same system and moves that binding into the model. It add
   <meta itemprop="description" content="Chapter 2 of 4 in HAMR ROS 2 Development.
 The system in ROS 2 Component Development generates and runs, but two of its edges are held together by a deployment remap. pilot.cmdVel publishes on proc_pilot_cmdVel while turtlesim listens on /turtle1/cmd_vel, and a remap rule reconciles them outside the model where nothing checks it.
 This chapter takes the same system and moves that binding into the model. It adds namespaces, explicit topic names, and a proper declaration of turtlesim, after which both remaps disappear and the turtlesim edges come under the same generation-time checking as every other connection.">
-  <meta itemprop="wordCount" content="1839">
+  <meta itemprop="wordCount" content="2401">
   <meta itemprop="image" content="https://hamr.sireum.org/">
 
   <meta name="twitter:card" content="summary_large_image">
@@ -223,6 +223,7 @@ This chapter takes the same system and moves that binding into the model. It add
     <li><a href="#which-end-supplies-the-default">Which End Supplies the Default</a></li>
     <li><a href="#definition-site-or-usage-site">Definition Site or Usage Site</a></li>
     <li><a href="#platform-provided-components">Platform-Provided Components</a></li>
+    <li><a href="#moving-a-stock-nodes-topics">Moving a Stock Node&rsquo;s Topics</a></li>
     <li><a href="#what-this-bought">What This Bought</a></li>
     <li><a href="#next">Next</a></li>
   </ul>
@@ -472,6 +473,10 @@ subscribes to. Recording it at the definition means every future use of
 <p>The rule of thumb: <strong>ask whether a different deployment could reasonably choose
 differently.</strong> If yes, usage site. If it is a property of the software being
 integrated, definition site.</p>
+<p>For a stock node there is a more precise way to record that fact: <code>Native_Name</code>
+on the port says what the executable itself calls the topic, and leaves
+<code>Ros_Topic_Name</code> free for a deployment that puts the topic somewhere else. See
+<a href="#moving-a-stock-nodes-topics">Moving a Stock Node&rsquo;s Topics</a>.</p>
 <h3 id="platform-provided-components">Platform-Provided Components</h3>
 <p><code>geometry_msgs::Twist</code> and <code>turtlesim::Pose</code> were already declared as
 <a href="../ros2-component-development/#platform-provided-types">platform-provided types</a>
@@ -501,6 +506,67 @@ node&rsquo;s real names do not match the model&rsquo;s.</p>
 <p>Dispatch properties on a platform-provided component — turtlesim is declared
 <code>Periodic</code> at 16 ms — reach no generated code. They are there for scheduling
 analysis and for the reader.</p>
+<h3 id="moving-a-stock-nodes-topics">Moving a Stock Node&rsquo;s Topics</h3>
+<p>A stock node&rsquo;s topics are not always where its executable puts them. Its usual
+launch file may remap them: a driver that publishes a relative <code>can_tx</code>, say,
+launched so that the topic appears at <code>/can_bus/can_tx</code>. A port with only
+<code>Ros_Topic_Name</code> cannot express that, because on a platform-provided port that
+one name has to be both what the executable calls the topic and where the topic
+ends up.</p>
+<p><code>Native_Name</code> on the port separates the two. It states the executable&rsquo;s own
+name, a fact about the software, so it goes on the definition. <code>Ros_Topic_Name</code>
+at the usage site then says where this deployment puts the topic:</p>
+<pre tabindex="0"><code class="language-sysml" data-lang="sysml">part def turtlesim_node :&gt; Thread {
+    attribute :&gt;&gt; Component_Provenance = Provenances::Platform_Provided;
+    in port cmdVel : DataPort {
+        in :&gt;&gt; type : geometry_msgs::Twist;
+        attribute :&gt;&gt; Native_Name = &#34;turtle1/cmd_vel&#34;;     // what turtlesim calls it
+    }
+}
+
+part turtle : turtlesim::turtlesim_node {
+    attribute :&gt;&gt; Ros_Namespace = &#34;sim&#34;;
+    port :&gt;&gt; cmdVel {
+        attribute :&gt;&gt; Ros_Topic_Name = &#34;/rover/cmd_vel&#34;;    // where this deployment puts it
+    }
+}
+</code></pre><p>The two names resolve to different topics, <code>/sim/turtle1/cmd_vel</code> and
+<code>/rover/cmd_vel</code>, so codegen adds a remap rule to the node&rsquo;s launch entry:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-xml" data-lang="xml"><span class="line"><span class="cl"><span class="nt">&lt;node</span> <span class="na">pkg=</span><span class="s">&#34;turtlesim&#34;</span> <span class="na">exec=</span><span class="s">&#34;turtlesim_node&#34;</span> <span class="na">name=</span><span class="s">&#34;turtle&#34;</span> <span class="na">namespace=</span><span class="s">&#34;sim&#34;</span><span class="nt">&gt;</span>
+</span></span><span class="line"><span class="cl">    <span class="c">&lt;!-- from the model (Native_Name -&gt; Ros_Topic_Name); these take precedence over a remap of the same name below --&gt;</span>
+</span></span><span class="line"><span class="cl">    <span class="nt">&lt;remap</span> <span class="na">from=</span><span class="s">&#34;rostopic://turtle1/cmd_vel&#34;</span> <span class="na">to=</span><span class="s">&#34;/rover/cmd_vel&#34;</span><span class="nt">/&gt;</span>
+</span></span><span class="line"><span class="cl">    <span class="c">&lt;!-- LAUNCH CONFIG proc_turtle - additions within these tags will be preserved when re-running Codegen --&gt;</span>
+</span></span><span class="line"><span class="cl">    <span class="c">&lt;!-- LAUNCH CONFIG proc_turtle - additions within these tags will be preserved when re-running Codegen --&gt;</span>
+</span></span><span class="line"><span class="cl"><span class="nt">&lt;/node&gt;</span>
+</span></span></code></pre></div><p>The Python launch file carries the same rule as
+<code>ros_arguments=[&quot;-r&quot;, &quot;rostopic://turtle1/cmd_vel:=/rover/cmd_vel&quot;]</code>. Every
+connected peer is bound to <code>/rover/cmd_vel</code>, exactly as if the executable used
+that name itself.</p>
+<p>A few details:</p>
+<ul>
+<li><strong>Topics only.</strong> The <code>rostopic://</code> prefix keeps the rule from also moving a
+<em>service</em> of the same name. turtlesim&rsquo;s <code>clear</code> service, for example, stays
+where it is.</li>
+<li><strong>No rule when nothing moves.</strong> <code>Native_Name</code> alone binds the port to the
+executable&rsquo;s own topic, and a <code>Ros_Topic_Name</code> that resolves to the same topic
+(<code>/sim/turtle1/cmd_vel</code> here) adds nothing.</li>
+<li><strong>The model wins.</strong> The generated rules come before the node&rsquo;s preserved
+block, and ROS applies the first rule that matches, so a hand-written remap of
+the same name in that block has no effect. Add your own rules for other topics
+there, as <code>&lt;remap&gt;</code> or <code>remappings=</code>. In Python, codegen leaves <code>remappings=</code> to
+you, since a second one would be a syntax error.</li>
+<li><strong>Plain names.</strong> The native name, and a remapped <code>Ros_Topic_Name</code>, must be plain
+topic names. Private names (<code>~/…</code>), substitutions (<code>{node}</code>) and tokens
+starting with <code>__</code> (which ROS reads as its own commands) are refused.</li>
+<li><strong>One node per executable.</strong> The rule applies to every node in the
+executable&rsquo;s process, so it suits executables that create a single node, as
+most stock nodes do.</li>
+</ul>
+<p>Codegen refuses a model that uses this inconsistently: a <code>Native_Name</code> on a
+<em>generated</em> node&rsquo;s port (use <code>Ros_Topic_Name</code> there), or two ports naming the
+same native topic but moving it to different places. A port with only
+<code>Ros_Topic_Name</code> counts as naming its native topic too, so it takes part in that
+second check.</p>
 <h3 id="what-this-bought">What This Bought</h3>
 <p>Compared with the previous chapter, the same system now differs in four ways:</p>
 <ul>
@@ -517,8 +583,8 @@ generation error.</p>
 <p>One of those checks is worth knowing about because it catches a genuinely
 confusing mistake: if <strong>both</strong> ends of a connection declare a <code>Ros_Topic_Name</code>
 and the two resolve differently, generation fails rather than picking one.</p>
-<pre tabindex="0"><code>Connected ports declare different Ros_Topic_Name values, so the model both
-asserts they communicate and configures them not to:
+<pre tabindex="0"><code>Connected ports declare different topic names (HAMR_ROS::Ros_Topic_Name, or HAMR::Native_Name on a platform-provided port),
+so the model both asserts they communicate and configures them not to:
   proc.pilot.cmdVel publishes to &#39;a/cmd_vel&#39;
   proc.turtle.cmdVel subscribes to &#39;turtle1/cmd_vel&#39;
 </code></pre><p>The connection says these ports communicate; the names say they do not. Rather
